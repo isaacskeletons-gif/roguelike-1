@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#111111">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <title>Dungeon Roguelike</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-wrapper">
+        <!-- ЛЕВАЯ ПАНЕЛЬ: карта, камера/звук, журнал, управление -->
+        <div id="left-panel">
+            <button class="drawer-close" onclick="game.toggleDrawer('left')">✕ Закрыть (игра продолжится)</button>
+            <div class="panel">
+                <h3>Карта</h3>
+                <div id="view-label" class="sub" style="color:#9cf"></div>
+                <canvas id="minimap" width="256" height="256"></canvas>
+                <div class="row-btns">
+                    <button id="sound-btn" onclick="game.audio.toggle(); game.updateSoundUI()">🔊 Звук (N)</button>
+                    <button id="camera-cycle-btn" onclick="game.setView(game.renderer.cycleView())">Камера (V)</button>
+                    <button id="pause-open-btn" onclick="game.openPause()">Пауза (P)</button>
+                    <button id="bestiary-open-btn" onclick="game.toggleBestiary()">📖 Бестиарий (B)</button>
+                    <button onclick="game.toggleAchievements()">🏅 Достижения</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3>Журнал</h3>
+                <div class="log" id="log"></div>
+            </div>
+
+            <details class="panel" id="help-panel" open>
+                <summary>Управление</summary>
+                <div class="help">
+                    <span id="help-movement"></span> · <b>мышь</b> — обзор и прицел<br>
+                    <span id="help-attack"></span> · <span id="help-spell"></span><br>
+                    <span id="help-ability"></span> · <span id="help-potion"></span><br>
+                    <span id="help-interact"></span><br>
+                    <span id="help-cycle"></span> · <span id="help-raise"></span> · <span id="help-hypno"></span><br>
+                    <span id="help-block"></span><br><span id="help-magic-shield"></span><br>
+                    <span id="help-skills"></span> · <span id="help-bestiary"></span><br>
+                    <span id="help-sound"></span> · <span id="help-pause"></span> · <span id="help-camera"></span><br>
+                    <b>На телефоне:</b> джойстик слева, свайп справа — обзор.<br><br>
+                    <span style="color:#f33">!</span> над врагом — замах, отойдите. <span style="color:#fc3">■</span> золотая обводка — элитный враг.<br>
+                    Бирюзовые метки — ваши союзники (💀 мертвецы, ✦ феи). Значки над врагами: 💥 взрывается · 💚 лечится · 🔮 призывает · ⚡ быстрый · 🛡 броня.<br>
+                    Решётки на дверях — арена. Проклятые вещи (☠) не снять без Свитка Очищения.
+                </div>
+            </details>
+        </div>
+
+        <div id="game-area">
+            <canvas id="gameCanvas" width="640" height="480"></canvas>
+        </div>
+
+        <!-- ПРАВАЯ ПАНЕЛЬ: персонаж, снаряжение, инвентарь -->
+        <div id="ui-sidebar">
+            <button class="drawer-close" onclick="game.toggleDrawer('right')">✕ Закрыть (игра продолжится)</button>
+            <div class="floor-counter">ЭТАЖ: <span id="floor">1</span> · <span id="biome-name"></span></div>
+            <div class="seed" id="seed-label"></div>
+
+            <div class="panel character-panel">
+                <h3 id="class-name">Персонаж</h3>
+                <div class="compact-stats">
+                    <div class="stat-chip"><small>Ур.</small><b id="level">1</b></div>
+                    <div class="stat-chip"><small>Опыт</small><b id="xp">0/10</b></div>
+                    <div class="stat-chip hp-chip"><small>HP</small><b><span id="hp">100</span>/<span id="max-hp">100</span></b></div>
+                    <div class="stat-chip mana-chip"><small>МП</small><b><span id="mana">50</span>/<span id="max-mana">50</span></b></div>
+                    <div class="stat-chip"><small>💰</small><b id="gold">0</b></div>
+                    <div class="stat-chip"><small>Броня</small><b id="armor">0</b></div>
+                </div>
+                <div class="attribute-grid">
+                    <div title="Сила"><small>СИЛ</small><b id="str">5</b><button aria-label="Увеличить силу" onclick="game.upgrade('str')">+</button></div>
+                    <div title="Ловкость"><small>ЛОВ</small><b id="dex">5</b><button aria-label="Увеличить ловкость" onclick="game.upgrade('dex')">+</button></div>
+                    <div title="Интеллект"><small>ИНТ</small><b id="int">5</b><button aria-label="Увеличить интеллект" onclick="game.upgrade('int')">+</button></div>
+                </div>
+                <div class="compact-meta">
+                    <span>Очки: <b id="points">0</b></span>
+                    <span>Навыки: <b id="skill-points">0</b> <button id="skills-open-btn" onclick="game.toggleSkills()">Умения (K)</button></span>
+                </div>
+                <div class="compact-notes">
+                    <div class="sub" id="ability-label"></div>
+                    <div class="sub" id="spell-label"></div>
+                    <div class="sub" id="status-label" style="color:#fc8"></div>
+                    <div class="sub" id="shield-label" style="color:#8cf"></div>
+                    <div class="sub" id="quest-label" style="color:#fd3"></div>
+                    <div class="sub" id="blessing-label" style="color:#7cf"></div>
+                    <div class="combat-stats"><span class="sub" id="block-label" style="color:#8cf"></span><span class="sub" id="dodge-label" style="color:#8ff"></span></div>
+                </div>
+            </div>
+
+            <div class="panel equipment-panel">
+                <h3>Снаряжение</h3>
+                <div class="gear-layout">
+                    <div class="gear-figure"><canvas id="gear-avatar" width="96" height="128"></canvas><small id="gear-class-label">Воин</small></div>
+                    <button id="equip-weapon" class="gear-slot gear-weapon" onclick="game.unequipItem('weapon')"><small>Осн. рука</small><canvas width="40" height="40"></canvas><span>—</span></button>
+                    <button id="equip-offhand" class="gear-slot gear-offhand" onclick="game.unequipItem('offhand')"><small>Вторая рука</small><canvas width="40" height="40"></canvas><span>—</span></button>
+                    <button id="equip-armor" class="gear-slot gear-armor" onclick="game.unequipItem('armor')"><small>Доспех</small><canvas width="40" height="40"></canvas><span>—</span></button>
+                    <button id="equip-accessory" class="gear-slot gear-accessory" onclick="game.unequipItem('accessory')"><small>Аксессуар</small><canvas width="40" height="40"></canvas><span>—</span></button>
+                </div>
+                <h3 class="inventory-heading">Инвентарь <small id="inventory-count"></small></h3>
+                <div id="inventory-list" class="inventory-grid"></div>
+                <div id="inventory-info" class="inventory-info">Выберите предмет</div>
+                <div class="inventory-actions">
+                    <button id="inventory-use" disabled onclick="game.useSelectedItem()">Экипировать / применить</button>
+                    <button id="inventory-drop" disabled onclick="game.dropSelectedItem()">Выбросить</button>
+                </div>
+            </div>
+
+            <details class="panel optional-panel">
+                <summary>✦ Духи <small id="army-count"></small></summary>
+                <ul id="army-list"></ul>
+            </details>
+            <details class="panel optional-panel">
+                <summary>🏆 Трофеи боссов</summary>
+                <ul id="trophies-list"></ul>
+            </details>
+            <details class="panel optional-panel">
+                <summary>Благословения богов</summary>
+                <ul id="gifts-list"></ul>
+            </details>
+        </div>
+    </div>
+
+    <!-- Главное меню -->
+    <div id="main-menu" class="overlay-screen">
+        <h1>DUNGEON ROGUELIKE</h1>
+        <p>Выберите класс и спуститесь в подземелье</p>
+        <div id="class-select">
+            <button class="class-btn" data-cls="warrior" onclick="game.selectClass('warrior')">🛡️ Воин</button>
+            <button class="class-btn" data-cls="rogue" onclick="game.selectClass('rogue')">🗡️ Разбойник</button>
+            <button class="class-btn" data-cls="mage" onclick="game.selectClass('mage')">🔮 Маг</button>
+            <button class="class-btn" data-cls="necromancer" onclick="game.selectClass('necromancer')">💀 Некромант</button>
+        </div>
+        <div id="class-desc"></div>
+        <input id="seed-input" type="text" placeholder="Сид забега (необязательно)" maxlength="24" autocomplete="off">
+        <button class="menu-btn daily hidden" id="continue-btn" onclick="game.continueRun()">▶ ПРОДОЛЖИТЬ</button>
+        <button class="menu-btn" onclick="game.startGame('random')">ИГРАТЬ</button>
+        <button class="menu-btn daily" onclick="game.startGame('daily')">📅 ЕЖЕДНЕВНЫЙ ЗАБЕГ</button>
+        <button class="menu-btn secondary" onclick="game.openLoadDialog()">📂 ЗАГРУЗИТЬ СОХРАНЕНИЕ (ФАЙЛ)</button>
+        <button class="menu-btn secondary" onclick="game.showSettings()">НАСТРОЙКИ КЛАВИШ</button>
+        <button class="menu-btn secondary" id="touch-toggle" onclick="toggleTouchMode()">📱 Сенсорный режим</button>
+        <div id="record-line"></div>
+    </div>
+
+    <div id="settings-menu" class="overlay-screen hidden">
+        <h2>НАСТРОЙКА УПРАВЛЕНИЯ</h2>
+        <p>Нажмите кнопку рядом с действием, затем клавишу. Повторное назначение клавиши меняет привязки местами.</p>
+        <div id="key-bindings" class="key-bindings"></div>
+        <button class="menu-btn secondary" onclick="game.resetControls()">ПО УМОЛЧАНИЮ</button>
+        <button class="menu-btn" onclick="game.hideSettings()">НАЗАД</button>
+    </div>
+
+    <!-- Торговец / Кузнец (содержимое строит ui2.js) -->
+    <div id="trader-modal" class="overlay-screen hidden">
+        <h2 id="npc-title"></h2>
+        <div id="npc-body"></div>
+        <div id="trader-msg" style="min-height:1.2em;color:#f66"></div>
+        <button class="menu-btn" onclick="game.closeTrader()">ЗАКРЫТЬ</button>
+    </div>
+
+    <!-- События (алтари) -->
+    <div id="event-modal" class="overlay-screen hidden">
+        <h2 id="event-title"></h2>
+        <p id="event-text"></p>
+        <pre id="event-extra"></pre>
+        <div id="event-options"></div>
+    </div>
+
+    <!-- Дерево навыков -->
+    <div id="skills-modal" class="overlay-screen hidden">
+        <h2>ДЕРЕВО НАВЫКОВ</h2>
+        <p>Очков навыков: <b id="skills-points">0</b> · новое очко даётся за каждый уровень</p>
+        <div id="skills-tree"></div>
+        <button id="skills-close-btn" class="menu-btn" onclick="game.closeAllModals()">ЗАКРЫТЬ (K)</button>
+    </div>
+
+    <!-- Бестиарий -->
+    <div id="bestiary-modal" class="overlay-screen hidden">
+        <h2>📖 БЕСТИАРИЙ <small id="bestiary-count"></small></h2>
+        <div id="bestiary-list"></div>
+        <button id="bestiary-close-btn" class="menu-btn" onclick="game.closeAllModals()">ЗАКРЫТЬ (B)</button>
+    </div>
+
+    <!-- Достижения -->
+    <div id="achievements-modal" class="overlay-screen hidden">
+        <h2>🏅 ДОСТИЖЕНИЯ <small id="achievements-count"></small></h2>
+        <div id="achievements-list"></div>
+        <button class="menu-btn" onclick="game.closeAllModals()">ЗАКРЫТЬ</button>
+    </div>
+
+    <!-- Пауза -->
+    <div id="pause-menu" class="overlay-screen hidden">
+        <h2>⏸ ПАУЗА</h2>
+        <button class="menu-btn" onclick="game.closeAllModals()">ПРОДОЛЖИТЬ</button>
+        <button class="menu-btn secondary" onclick="game.audio.toggle(); game.updateSoundUI()">ЗВУК ВКЛ/ВЫКЛ</button>
+        <button class="menu-btn secondary" onclick="game.closeAllModals(); game.setView(game.renderer.cycleView())">СМЕНИТЬ КАМЕРУ</button>
+        <button class="menu-btn touch-only" onclick="game.openTouchEditor()">🎮 НАСТРОИТЬ КНОПКИ</button>
+        <button class="menu-btn daily" onclick="game.saveToFile()">💾 СОХРАНИТЬ В ФАЙЛ</button>
+        <button class="menu-btn daily" onclick="game.openLoadDialog()">📂 ЗАГРУЗИТЬ СОХРАНЕНИЕ</button>
+        <button class="menu-btn secondary" onclick="game.closeAllModals(); game.gameOver()">СДАТЬСЯ (ЗАВЕРШИТЬ ЗАБЕГ)</button>
+    </div>
+
+    <!-- Конец забега -->
+    <div id="gameover-screen" class="overlay-screen hidden">
+        <h1 style="color:#f55">ВЫ ПОГИБЛИ</h1>
+        <pre id="gameover-text"></pre>
+        <button class="menu-btn" onclick="game.restartSameSeed()">ЕЩЁ РАЗ (ТОТ ЖЕ СИД)</button>
+        <button class="menu-btn secondary" onclick="game.restartNew()">В МЕНЮ</button>
+    </div>
+
+    <input type="file" id="load-file" accept=".json,application/json" style="display:none" onchange="game.onLoadFile(this)">
+
+    <script src="modules/rng.js"></script>
+    <script src="modules/balance.js"></script>
+    <script src="modules/skills.js"></script>
+    <script src="modules/status.js"></script>
+    <script src="modules/gods.js"></script>
+    <script src="modules/trophies.js"></script>
+    <script src="modules/audio.js"></script>
+    <script src="modules/sprites.js"></script>
+    <script src="modules/map.js"></script>
+    <script src="modules/biomes.js"></script>
+    <script src="modules/items.js"></script>
+    <script src="modules/player.js"></script>
+    <script src="modules/enemy.js"></script>
+    <script src="modules/trader.js"></script>
+    <script src="modules/npcs.js"></script>
+    <script src="modules/renderer.js"></script>
+    <script src="modules/events.js"></script>
+    <script src="modules/encounters.js"></script>
+    <script src="modules/ui.js"></script>
+    <script src="modules/ui2.js"></script>
+    <script src="modules/bestiary.js"></script>
+    <script src="modules/achievements.js"></script>
+    <script src="modules/save.js"></script>
+    <script src="modules/allies.js"></script>
+    <script src="game.js"></script>
+    <script src="modules/touch.js"></script>
+</body>
+</html>
